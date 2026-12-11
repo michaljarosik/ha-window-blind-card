@@ -12,7 +12,7 @@ A graphical Lovelace card for **venetian blinds** in Home Assistant. It draws th
 - Two handles on the picture at the same time, with a live percentage badge while dragging
 - Only the handles react; tapping the picture does nothing, so the blind can't be moved by accident
 - A command is sent only once you release the handle
-- Optional photo of your own window as the background, with a separate night photo
+- Upload a photo of your own window right in the card editor, plus an optional night photo
 - Automatic dimming after sunset (uses `sun.sun`)
 - Any blind color: white, anthracite, wood or your own
 - **Keep slats open when lowering**: many motors (e.g. Somfy) close the slats while moving down. With `keep_tilt` the card restores the previous slat angle (or fully open)
@@ -47,7 +47,7 @@ Add the card from the card picker (**Venetian Blind Card**) and set it up in the
 type: custom:venetian-blind-card
 entity: cover.living_room_blinds
 name: Living room
-image: /local/window-living-room.jpg
+image: media-source://image_upload/0123456789abcdef
 image_night: /local/window-living-room-night.jpg
 aspect_ratio: 0.84
 keep_tilt: true
@@ -58,8 +58,8 @@ color: "#464a50"
 | --- | --- | --- | --- |
 | `entity` | string | **required** | `cover.*` entity |
 | `name` | string | friendly name | Card title |
-| `image` | string | sky gradient | Background image URL (put files in `/config/www`, use `/local/...`) |
-| `image_night` | string | – | Image used after sunset. When set, no artificial dimming is applied |
+| `image` | string | sky gradient | Background image: uploaded in the editor, or a URL such as `/local/window.jpg` |
+| `image_night` | string | – | Image used after sunset, set the same way. When set, no artificial dimming is applied |
 | `image_position` | string | `center` | CSS `background-position` of the image, e.g. `center bottom` |
 | `aspect_ratio` | number | – | Window width / height, e.g. `0.84` for a tall window. Overrides `height` |
 | `max_height` | number | `560` | Maximum height in px when `aspect_ratio` is used |
@@ -69,6 +69,14 @@ color: "#464a50"
 | `show_frame` | boolean | `true` without image, `false` with image | Draw window frame lines |
 | `color` | color | light grey | Color of the slats, head box and bottom rail. `[r, g, b]`, `"#rrggbb"` or `"rgb(r, g, b)"` |
 | `invert_tilt` | boolean | `false` | For devices that report 0 % tilt as open. The card always shows 100 % = open |
+
+## Your own window photo
+
+1. Edit the card and open **Background image**.
+2. Click the upload area and choose a photo from your computer or phone. Home Assistant stores it, no file copying needed.
+3. Optionally do the same for **Night image**.
+
+You can also enter a URL instead, e.g. a file in `/config/www` as `/local/window.jpg`, or any `media-source://` id from the media browser.
 
 ## Colors
 
@@ -98,7 +106,7 @@ Home Assistant defines 100 % tilt as open. If your slats close when the card say
 ## Tips
 
 - Take the photo from inside, straight at the window, with the blind fully raised.
-- After replacing an image with a file of the same name, add `?v=2` to the URL to bypass the browser cache.
+- If you use a `/local/...` file and replace it with one of the same name, add `?v=2` to the URL to bypass the browser cache.
 
 ## License
 

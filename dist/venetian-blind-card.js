@@ -4,7 +4,7 @@
  * MIT License
  */
 
-const CARD_VERSION = "1.1.0";
+const CARD_VERSION = "1.2.0";
 
 const TRANSLATIONS = {
   en: {
@@ -126,6 +126,15 @@ function parseColor(c) {
 function shade(rgb, f) {
   return `rgb(${rgb.map((v) => Math.max(0, Math.min(255, Math.round(v * f)))).join(",")})`;
 }
+
+// config may hold a plain URL, a media-source:// id, or a media selector object
+function imageId(v) {
+  if (!v) return "";
+  if (typeof v === "object") return v.media_content_id || "";
+  return String(v);
+}
+
+const MEDIA_REFRESH_MS = 60 * 60 * 1000; // signed media URLs expire after 24 h
 
 const BOX = 9; // height of the top box in px
 const PAD = 10; // window frame padding in px
@@ -368,10 +377,10 @@ class VenetianBlindCard extends HTMLElement {
       w.style.height = (c.height || 260) + "px";
     }
     const g = this._el.glass;
-    g.classList.toggle("photo", !!c.image);
+    g.classList.toggle("photo", !!imageId(c.image));
     g.classList.toggle("dimmed", c.night_dim !== false);
     g.style.backgroundPosition = c.image_position || "";
-    const showFrame = c.image ? !!c.show_frame : c.show_frame !== false;
+    const showFrame = imageId(c.image) ? !!c.show_frame : c.show_frame !== false;
     this._el.mulls.forEach((m) => (m.style.display = showFrame ? "" : "none"));
     this._curImage = null;
     if (this._hass) this._render();
@@ -445,6 +454,33 @@ class VenetianBlindCard extends HTMLElement {
     }
   }
 
+  /* ---------- images ---------- */
+
+  // returns a usable URL; media-source ids (e.g. uploaded images) are resolved in the background
+  _imageUrl(id) {
+    if (!id) return "";
+    if (!id.startsWith("media-source://")) return id;
+    this._media = this._media || {};
+    const m = this._media[id];
+    const now = Date.now();
+    if (!m || (!m.pending && now - m.at > MEDIA_REFRESH_MS)) {
+      const entry = { url: m ? m.url : "", at: now, pending: true };
+      this._media[id] = entry;
+      this._hass
+        .callWS({ type: "media_source/resolve_media", media_content_id: id })
+        .then((r) => {
+          entry.url = r.url;
+        })
+        .catch((e) => console.warn("venetian-blind-card: cannot load image", id, e))
+        .finally(() => {
+          entry.pending = false;
+          entry.at = Date.now();
+          if (!this._drag) this._render();
+        });
+    }
+    return this._media[id].url;
+  }
+
   /* ---------- rendering ---------- */
 
   _render(preview) {
@@ -491,7 +527,7 @@ class VenetianBlindCard extends HTMLElement {
     const sun = this._hass.states["sun.sun"];
     const night = !!sun && sun.state === "below_horizon";
     this._el.glass.classList.toggle("night", night);
-    const img = night && c.image_night ? c.image_night : c.image;
+    const img = this._imageUrl(imageId(night && c.image_night ? c.image_night : c.image));
     if (img !== this._curImage) {
       this._curImage = img;
       this._el.glass.style.backgroundImage = img ? `url("${img}")` : "";
@@ -552,8 +588,8 @@ class VenetianBlindCardEditor extends HTMLElement {
     return [
       { name: "entity", required: true, selector: { entity: { domain: "cover" } } },
       { name: "name", selector: { text: {} } },
-      { name: "image", selector: { text: {} } },
-      { name: "image_night", selector: { text: {} } },
+      { name: "image", selector: { media: { accept: ["image/*"], image_upload: true, hide_content_type: true } } },
+      { name: "image_night", selector: { media: { accept: ["image/*"], image_upload: true, hide_content_type: true } } },
       {
         type: "grid",
         name: "",
@@ -578,6 +614,10 @@ class VenetianBlindCardEditor extends HTMLElement {
       this._form.computeLabel = (s) => t(this._hass, `editor.${s.name}`);
       this._form.addEventListener("value-changed", (ev) => {
         const config = { ...ev.detail.value };
+        // store images as a plain string (URL or media-source id) to keep YAML simple
+        ["image", "image_night"].forEach((k) => {
+          if (config[k] && typeof config[k] === "object") config[k] = imageId(config[k]);
+        });
         Object.keys(config).forEach((k) => {
           if (config[k] === "" || config[k] === undefined || config[k] === null) delete config[k];
         });
@@ -590,6 +630,9 @@ class VenetianBlindCardEditor extends HTMLElement {
     this._form.schema = this._schema();
     const data = { night_dim: true, ...this._config };
     if (data.color !== undefined && !Array.isArray(data.color)) data.color = parseColor(data.color);
+    ["image", "image_night"].forEach((k) => {
+      if (typeof data[k] === "string") data[k] = { media_content_id: data[k] };
+    });
     this._form.data = data;
   }
 }
