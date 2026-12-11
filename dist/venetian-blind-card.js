@@ -1,0 +1,523 @@
+/*
+ * Venetian Blind Card – graphical Lovelace card for venetian blinds
+ * https://github.com/<owner>/venetian-blind-card
+ * MIT License
+ */
+
+const CARD_VERSION = "1.0.0";
+
+const TRANSLATIONS = {
+  en: {
+    height: "height",
+    slats: "slats",
+    badge_height: "Height",
+    badge_slats: "Slats",
+    unavailable: "unavailable",
+    missing_entity: "Please define an entity",
+    description: "Graphical control of venetian blinds with position and slat tilt",
+    editor: {
+      entity: "Entity",
+      name: "Name",
+      image: "Background image (URL)",
+      image_night: "Night image (URL)",
+      image_position: "Image position (CSS)",
+      aspect_ratio: "Aspect ratio (width / height)",
+      height: "Height in px (without aspect ratio)",
+      keep_tilt: "Keep slats open when lowering",
+      night_dim: "Dim after sunset",
+      show_frame: "Show window frame lines",
+    },
+  },
+  sk: {
+    height: "výška",
+    slats: "lamely",
+    badge_height: "Výška",
+    badge_slats: "Lamely",
+    unavailable: "nedostupné",
+    missing_entity: "Zadaj entitu",
+    description: "Grafické ovládanie žalúzií s výškou a náklonom lamiel",
+    editor: {
+      entity: "Entita",
+      name: "Názov",
+      image: "Obrázok pozadia (URL)",
+      image_night: "Nočný obrázok (URL)",
+      image_position: "Pozícia obrázka (CSS)",
+      aspect_ratio: "Pomer strán (šírka / výška)",
+      height: "Výška v px (bez pomeru strán)",
+      keep_tilt: "Pri sťahovaní nechať lamely otvorené",
+      night_dim: "Stmaviť po západe slnka",
+      show_frame: "Zobraziť priečky okna",
+    },
+  },
+  cs: {
+    height: "výška",
+    slats: "lamely",
+    badge_height: "Výška",
+    badge_slats: "Lamely",
+    unavailable: "nedostupné",
+    missing_entity: "Zadejte entitu",
+    description: "Grafické ovládání žaluzií s výškou a náklonem lamel",
+    editor: {
+      entity: "Entita",
+      name: "Název",
+      image: "Obrázek pozadí (URL)",
+      image_night: "Noční obrázek (URL)",
+      image_position: "Pozice obrázku (CSS)",
+      aspect_ratio: "Poměr stran (šířka / výška)",
+      height: "Výška v px (bez poměru stran)",
+      keep_tilt: "Při stahování nechat lamely otevřené",
+      night_dim: "Ztmavit po západu slunce",
+      show_frame: "Zobrazit příčky okna",
+    },
+  },
+};
+
+function lang(hass) {
+  const l = ((hass && ((hass.locale && hass.locale.language) || hass.language)) || navigator.language || "en")
+    .toLowerCase()
+    .split("-")[0];
+  return TRANSLATIONS[l] ? l : "en";
+}
+
+function t(hass, key) {
+  const parts = key.split(".");
+  let v = TRANSLATIONS[lang(hass)];
+  let d = TRANSLATIONS.en;
+  for (const p of parts) {
+    v = v && v[p];
+    d = d && d[p];
+  }
+  return v || d || key;
+}
+
+const SUPPORT_SET_TILT_POSITION = 128;
+const BOX = 9; // height of the top box in px
+const PAD = 10; // window frame padding in px
+
+const STYLE = `
+  ha-card { padding: 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; }
+  .head { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+  .head ha-icon { color: var(--state-cover-active-color, #7e57c2); --mdc-icon-size: 24px; }
+  .t { display: flex; flex-direction: column; line-height: 1.25; }
+  .n { font-weight: 600; font-size: 15px; color: var(--primary-text-color); }
+  .s { font-size: 13px; color: var(--secondary-text-color); }
+  .win { position: relative; flex: 0 0 auto; box-sizing: border-box; border-radius: 22px; padding: ${PAD}px;
+         background: var(--secondary-background-color, #2a2a2a); user-select: none; -webkit-user-select: none; }
+  .glass { position: relative; width: 100%; height: 100%; border-radius: 14px; overflow: hidden;
+           background: linear-gradient(180deg, #5a8fd8 0%, #7fb3ef 55%, #b9d9f7 100%); }
+  .glass.night { background: linear-gradient(180deg, #14223d 0%, #24385e 60%, #33507a 100%); }
+  .glass.photo { background-size: cover; background-position: center; }
+  .dim { position: absolute; inset: 0; background: rgba(5, 10, 30, .55); opacity: 0; transition: opacity .6s;
+         z-index: 1; pointer-events: none; }
+  .glass.night.dimmed .dim { opacity: 1; }
+  .mull { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(255, 255, 255, .18); }
+  .box { position: absolute; left: 0; right: 0; top: 0; height: ${BOX}px; background: linear-gradient(#9aa0a8, #6d737b); z-index: 3; }
+  .blind { position: absolute; left: 0; right: 0; top: ${BOX}px; overflow: hidden; transition: height .35s ease; z-index: 2; }
+  .slat { position: absolute; left: 0; right: 0; border-radius: 1px; transition: height .35s ease, top .35s ease; }
+  .rail { position: absolute; left: -1px; right: -1px; height: 5px; background: linear-gradient(#a7adb5, #70767e); border-radius: 2px; }
+  .cord { position: absolute; top: 0; width: 1px; background: rgba(40, 40, 40, .35); }
+  .handle { position: absolute; left: 50%; transform: translate(-50%, -50%); width: 34px; height: 34px; border-radius: 50%;
+            background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .35); display: flex; align-items: center; justify-content: center;
+            z-index: 5; color: #333; transition: top .35s ease; touch-action: none; cursor: ns-resize; }
+  .handle ha-icon { --mdc-icon-size: 20px; pointer-events: none; }
+  .ht { left: calc(100% - 30px); }
+  .drag .blind, .drag .slat, .drag .handle { transition: none; }
+  .badge { position: absolute; right: 16px; top: 16px; z-index: 6; background: rgba(0, 0, 0, .55); color: #fff; font-size: 12px;
+           padding: 3px 8px; border-radius: 10px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .drag .badge { opacity: 1; }
+  .unavailable .handle { display: none; }
+  .unavailable .glass { filter: grayscale(.8); opacity: .6; }
+`;
+
+class VenetianBlindCard extends HTMLElement {
+  static getConfigElement() {
+    return document.createElement("venetian-blind-card-editor");
+  }
+
+  static getStubConfig(hass) {
+    const entity = Object.keys(hass.states).find((k) => k.startsWith("cover.")) || "";
+    return { entity, keep_tilt: true };
+  }
+
+  setConfig(config) {
+    if (!config || !config.entity) throw new Error(t(this._hass, "missing_entity"));
+    this._config = { night_dim: true, ...config };
+    this._drag = null;
+    if (this._built) this._applyConfig();
+  }
+
+  getCardSize() {
+    return 6;
+  }
+
+  getGridOptions() {
+    return { columns: 12, rows: "auto", min_columns: 6 };
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (!this._built) this._build();
+    this._checkRestoreTilt();
+    if (!this._drag) this._render();
+  }
+
+  get hass() {
+    return this._hass;
+  }
+
+  /* ---------- state helpers ---------- */
+
+  _st() {
+    return this._hass && this._hass.states[this._config.entity];
+  }
+
+  _pos() {
+    const s = this._st();
+    if (!s) return 0;
+    const p = s.attributes.current_position;
+    return p !== undefined && p !== null ? Number(p) : s.state === "open" ? 100 : 0;
+  }
+
+  _tilt() {
+    const s = this._st();
+    const v = s && s.attributes.current_tilt_position;
+    return v !== undefined && v !== null ? Number(v) : 50;
+  }
+
+  _hasTilt() {
+    const s = this._st();
+    return !!s && (s.attributes.supported_features & SUPPORT_SET_TILT_POSITION) !== 0;
+  }
+
+  _isOverkiz() {
+    const h = this._hass;
+    if (!h || !h.services || !h.services.overkiz || !h.services.overkiz.set_cover_position_and_tilt) return false;
+    const reg = h.entities && h.entities[this._config.entity];
+    return !reg || !reg.platform || reg.platform === "overkiz";
+  }
+
+  /* ---------- DOM ---------- */
+
+  _build() {
+    this._built = true;
+    const root = this.attachShadow({ mode: "open" });
+    root.innerHTML = `
+      <style>${STYLE}</style>
+      <ha-card>
+        <div class="head">
+          <ha-icon icon="mdi:blinds-horizontal"></ha-icon>
+          <div class="t"><span class="n"></span><span class="s"></span></div>
+        </div>
+        <div class="win">
+          <div class="badge"></div>
+          <div class="glass">
+            <div class="mull" style="left:33%"></div>
+            <div class="mull" style="left:66%"></div>
+            <div class="dim"></div>
+            <div class="box"></div>
+            <div class="blind"></div>
+          </div>
+          <div class="handle hp"><ha-icon icon="mdi:unfold-more-horizontal"></ha-icon></div>
+          <div class="handle ht"><ha-icon icon="mdi:angle-acute"></ha-icon></div>
+        </div>
+      </ha-card>`;
+
+    const $ = (s) => root.querySelector(s);
+    this._el = {
+      card: $("ha-card"),
+      n: $(".n"),
+      s: $(".s"),
+      win: $(".win"),
+      glass: $(".glass"),
+      blind: $(".blind"),
+      hp: $(".hp"),
+      ht: $(".ht"),
+      badge: $(".badge"),
+      mulls: root.querySelectorAll(".mull"),
+    };
+
+    $(".head").addEventListener("click", () => {
+      const ev = new Event("hass-more-info", { bubbles: true, composed: true });
+      ev.detail = { entityId: this._config.entity };
+      this.dispatchEvent(ev);
+    });
+
+    if (window.ResizeObserver) {
+      new ResizeObserver(() => {
+        if (!this._drag) this._render();
+      }).observe(this._el.win);
+    }
+
+    const end = () => this._endDrag();
+    [
+      [this._el.hp, "position"],
+      [this._el.ht, "tilt"],
+    ].forEach(([handle, kind]) => {
+      handle.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        handle.setPointerCapture(e.pointerId);
+        this._drag = {
+          kind,
+          y: e.clientY,
+          pos0: this._pos(),
+          tilt0: this._tilt(),
+          startVal: kind === "tilt" ? this._tilt() : this._pos(),
+          val: null,
+          off: 0,
+          moved: false,
+        };
+        this._el.card.classList.add("drag");
+      });
+      handle.addEventListener("pointermove", (e) => {
+        if (!this._drag) return;
+        if (!this._drag.moved && Math.abs(e.clientY - this._drag.y) <= 4) return;
+        this._drag.moved = true;
+        this._onMove(e);
+      });
+      handle.addEventListener("pointerup", end);
+      handle.addEventListener("pointercancel", end);
+    });
+
+    this._applyConfig();
+  }
+
+  _applyConfig() {
+    const c = this._config;
+    const w = this._el.win;
+    if (c.aspect_ratio) {
+      w.style.aspectRatio = String(c.aspect_ratio);
+      w.style.maxHeight = (c.max_height || 560) + "px";
+      w.style.marginInline = "auto";
+      w.style.width = "100%";
+      w.style.height = "";
+    } else {
+      w.style.aspectRatio = "";
+      w.style.maxHeight = "";
+      w.style.height = (c.height || 260) + "px";
+    }
+    const g = this._el.glass;
+    g.classList.toggle("photo", !!c.image);
+    g.classList.toggle("dimmed", c.night_dim !== false);
+    g.style.backgroundPosition = c.image_position || "";
+    const showFrame = c.image ? !!c.show_frame : c.show_frame !== false;
+    this._el.mulls.forEach((m) => (m.style.display = showFrame ? "" : "none"));
+    this._curImage = null;
+    if (this._hass) this._render();
+  }
+
+  /* ---------- interaction ---------- */
+
+  _onMove(e) {
+    const r = this._el.glass.getBoundingClientRect();
+    if (this._drag.kind === "position") {
+      const frac = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+      this._drag.val = Math.round(100 - frac * 100);
+    } else {
+      const dy = e.clientY - this._drag.y;
+      this._drag.off = dy;
+      this._drag.val = Math.round(Math.min(100, Math.max(0, this._drag.startVal - (dy / r.height) * 200)));
+    }
+    this._render(this._drag.val);
+  }
+
+  _endDrag() {
+    const d = this._drag;
+    if (!d) return;
+    this._el.card.classList.remove("drag");
+    this._drag = null;
+    if (d.val !== null && d.val !== d.startVal) {
+      const entity_id = this._config.entity;
+      if (d.kind === "tilt") {
+        this._hass.callService("cover", "set_cover_tilt_position", { entity_id, tilt_position: d.val });
+      } else {
+        const lowering = d.val < d.pos0;
+        const keepTilt = this._config.keep_tilt && lowering && this._hasTilt();
+        const tilt = d.tilt0 > 0 ? d.tilt0 : 100;
+        if (keepTilt && this._isOverkiz()) {
+          this._hass.callService("overkiz", "set_cover_position_and_tilt", {
+            entity_id,
+            position: d.val,
+            tilt_position: tilt,
+          });
+        } else {
+          this._hass.callService("cover", "set_cover_position", { entity_id, position: d.val });
+          if (keepTilt) {
+            // generic fallback: restore the tilt once the cover has stopped
+            this._restore = { target: d.val, tilt, until: Date.now() + 180000, seenMoving: false };
+          }
+        }
+      }
+    }
+    this._render();
+  }
+
+  _checkRestoreTilt() {
+    const r = this._restore;
+    if (!r) return;
+    const st = this._st();
+    if (!st || Date.now() > r.until) {
+      this._restore = null;
+      return;
+    }
+    if (st.state === "opening" || st.state === "closing") {
+      r.seenMoving = true;
+      return;
+    }
+    if (Math.abs(this._pos() - r.target) <= 2 && (r.seenMoving || Date.now() > r.until - 170000)) {
+      this._restore = null;
+      if (Math.abs(this._tilt() - r.tilt) > 2) {
+        this._hass.callService("cover", "set_cover_tilt_position", {
+          entity_id: this._config.entity,
+          tilt_position: r.tilt,
+        });
+      }
+    }
+  }
+
+  /* ---------- rendering ---------- */
+
+  _render(preview) {
+    if (!this._el || !this._hass) return;
+    const c = this._config;
+    const st = this._st();
+    const hasTilt = this._hasTilt();
+    let pos = this._pos();
+    let tilt = this._tilt();
+    if (preview !== undefined && this._drag) {
+      if (this._drag.kind === "tilt") tilt = preview;
+      else pos = preview;
+    }
+
+    this._el.card.classList.toggle("unavailable", !st || st.state === "unavailable");
+
+    // header
+    this._el.n.textContent = c.name || (st ? st.attributes.friendly_name || c.entity : c.entity);
+    const stateTxt = st
+      ? this._hass.formatEntityState
+        ? this._hass.formatEntityState(st)
+        : st.state
+      : t(this._hass, "unavailable");
+    this._el.s.textContent =
+      `${stateTxt} · ${t(this._hass, "height")} ${pos} %` + (hasTilt ? ` · ${t(this._hass, "slats")} ${tilt} %` : "");
+    const kind = this._drag ? this._drag.kind : "position";
+    this._el.badge.textContent =
+      kind === "tilt" ? `${t(this._hass, "badge_slats")} ${tilt} %` : `${t(this._hass, "badge_height")} ${pos} %`;
+
+    // day / night
+    const sun = this._hass.states["sun.sun"];
+    const night = !!sun && sun.state === "below_horizon";
+    this._el.glass.classList.toggle("night", night);
+    const img = night && c.image_night ? c.image_night : c.image;
+    if (img !== this._curImage) {
+      this._curImage = img;
+      this._el.glass.style.backgroundImage = img ? `url("${img}")` : "";
+    }
+    // a dedicated night photo needs no artificial dimming
+    this._el.glass.classList.toggle("dimmed", c.night_dim !== false && !(night && c.image_night));
+
+    // blind
+    const gh = this._el.glass.clientHeight || 200;
+    const avail = gh - BOX;
+    const covered = Math.round((avail * (100 - pos)) / 100);
+    this._el.blind.style.height = covered + "px";
+
+    const pitch = 13;
+    const closedness = (100 - tilt) / 100;
+    const th = Math.max(1, Math.round(1 + closedness * 12));
+    const light = Math.round(200 - closedness * 40);
+    const dark = Math.round(150 - closedness * 40);
+    const shadow = `0 1px ${closedness > 0.5 ? 2 : 1}px rgba(0,0,0,${(0.08 + closedness * 0.2).toFixed(2)})`;
+    const opacity = (0.7 + closedness * 0.3).toFixed(2);
+    const bg = `linear-gradient(rgb(${light},${light + 4},${light + 10}),rgb(${dark},${dark + 4},${dark + 8}))`;
+
+    let html = ["20%", "50%", "80%"]
+      .map((l) => `<div class="cord" style="left:${l};height:${covered}px"></div>`)
+      .join("");
+    const n = Math.ceil(covered / pitch);
+    for (let i = 0; i < n; i++) {
+      const top = i * pitch + (pitch - th) / 2;
+      html += `<div class="slat" style="top:${top}px;height:${th}px;background:${bg};box-shadow:${shadow};opacity:${opacity}"></div>`;
+    }
+    if (covered > 4) html += `<div class="rail" style="top:${covered - 5}px"></div>`;
+    this._el.blind.innerHTML = html;
+
+    // handles
+    const hy = PAD + BOX + Math.max(covered, 0);
+    this._el.hp.style.top = Math.min(hy, PAD + gh - 18) + "px";
+    const off = this._drag && this._drag.kind === "tilt" ? this._drag.off : 0;
+    this._el.ht.style.top = PAD + gh / 2 + Math.max(-gh / 2 + 18, Math.min(gh / 2 - 18, off)) + "px";
+    this._el.ht.style.display = hasTilt ? "" : "none";
+  }
+}
+
+/* ---------- visual editor ---------- */
+
+class VenetianBlindCardEditor extends HTMLElement {
+  setConfig(config) {
+    this._config = { ...config };
+    this._update();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._update();
+  }
+
+  _schema() {
+    return [
+      { name: "entity", required: true, selector: { entity: { domain: "cover" } } },
+      { name: "name", selector: { text: {} } },
+      { name: "image", selector: { text: {} } },
+      { name: "image_night", selector: { text: {} } },
+      {
+        type: "grid",
+        name: "",
+        schema: [
+          { name: "aspect_ratio", selector: { number: { min: 0.2, max: 3, step: 0.01, mode: "box" } } },
+          { name: "height", selector: { number: { min: 100, max: 1000, step: 10, mode: "box", unit_of_measurement: "px" } } },
+        ],
+      },
+      { name: "image_position", selector: { text: {} } },
+      { name: "keep_tilt", selector: { boolean: {} } },
+      { name: "night_dim", selector: { boolean: {} } },
+      { name: "show_frame", selector: { boolean: {} } },
+    ];
+  }
+
+  _update() {
+    if (!this._hass || !this._config) return;
+    if (!this._form) {
+      this._form = document.createElement("ha-form");
+      this._form.computeLabel = (s) => t(this._hass, `editor.${s.name}`);
+      this._form.addEventListener("value-changed", (ev) => {
+        const config = { ...ev.detail.value };
+        Object.keys(config).forEach((k) => {
+          if (config[k] === "" || config[k] === undefined || config[k] === null) delete config[k];
+        });
+        this._config = config;
+        this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
+      });
+      this.appendChild(this._form);
+    }
+    this._form.hass = this._hass;
+    this._form.schema = this._schema();
+    this._form.data = { night_dim: true, ...this._config };
+  }
+}
+
+if (!customElements.get("venetian-blind-card")) customElements.define("venetian-blind-card", VenetianBlindCard);
+if (!customElements.get("venetian-blind-card-editor")) customElements.define("venetian-blind-card-editor", VenetianBlindCardEditor);
+
+window.customCards = window.customCards || [];
+if (!window.customCards.some((c) => c.type === "venetian-blind-card")) {
+  window.customCards.push({
+    type: "venetian-blind-card",
+    name: "Venetian Blind Card",
+    description: t(null, "description"),
+    preview: true,
+    documentationURL: "https://github.com/<owner>/venetian-blind-card",
+  });
+}
+
+console.info(`%c VENETIAN-BLIND-CARD %c v${CARD_VERSION} `, "color:#fff;background:#7e57c2;font-weight:700", "color:#7e57c2");

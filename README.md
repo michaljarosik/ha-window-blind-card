@@ -1,0 +1,76 @@
+# Venetian Blind Card
+
+A graphical Lovelace card for **venetian blinds** in Home Assistant. It draws the window with the blind and its slats, and you control it by dragging two handles directly on the picture:
+
+- **bottom handle**: blind height (drag up to raise, down to lower)
+- **right handle**: slat tilt (drag up to open, down to close)
+
+![Preview](images/preview.png)
+
+## Features
+
+- Two handles on the picture at the same time, with a live percentage badge while dragging
+- Only the handles react; tapping the picture does nothing, so the blind can't be moved by accident
+- A command is sent only once you release the handle
+- Optional photo of your own window as the background, with a separate night photo
+- Automatic dimming after sunset (uses `sun.sun`)
+- **Keep slats open when lowering**: many motors (e.g. Somfy) close the slats while moving down. With `keep_tilt` the card restores the previous slat angle (or fully open)
+  - Somfy via **Overkiz**: uses `overkiz.set_cover_position_and_tilt`, so it happens in one move
+  - any other integration: sets the position and restores the tilt once the blind stops
+- Tapping the name opens the standard more-info dialog
+- Visual editor, no YAML needed
+- Interface in English, with Slovak and Czech translations following your Home Assistant language
+- Works with covers without tilt (the tilt handle is hidden)
+
+## Installation
+
+### HACS (custom repository)
+
+1. HACS → ⋮ → **Custom repositories**
+2. Repository: `https://github.com/<owner>/venetian-blind-card`, type **Dashboard**
+3. Find **Venetian Blind Card**, click **Download**
+4. Reload the browser (the resource is added automatically)
+
+### Manual
+
+1. Copy `dist/venetian-blind-card.js` to `/config/www/venetian-blind-card.js`
+2. Settings → Dashboards → ⋮ → **Resources** → add `/local/venetian-blind-card.js` as a **JavaScript module**
+
+> If you previously installed the card manually, remove the old resource after installing through HACS, otherwise the card is loaded twice.
+
+## Configuration
+
+Add the card from the card picker (**Venetian Blind Card**) and set it up in the visual editor, or use YAML:
+
+```yaml
+type: custom:venetian-blind-card
+entity: cover.living_room_blinds
+name: Living room
+image: /local/window-living-room.jpg
+image_night: /local/window-living-room-night.jpg
+aspect_ratio: 0.84
+keep_tilt: true
+```
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `entity` | string | **required** | `cover.*` entity |
+| `name` | string | friendly name | Card title |
+| `image` | string | sky gradient | Background image URL (put files in `/config/www`, use `/local/...`) |
+| `image_night` | string | – | Image used after sunset. When set, no artificial dimming is applied |
+| `image_position` | string | `center` | CSS `background-position` of the image, e.g. `center bottom` |
+| `aspect_ratio` | number | – | Window width / height, e.g. `0.84` for a tall window. Overrides `height` |
+| `max_height` | number | `560` | Maximum height in px when `aspect_ratio` is used |
+| `height` | number | `260` | Window height in px when `aspect_ratio` is not used |
+| `keep_tilt` | boolean | `false` | Keep slats open when lowering the blind with the card |
+| `night_dim` | boolean | `true` | Dim the picture after sunset |
+| `show_frame` | boolean | `true` without image, `false` with image | Draw window frame lines |
+
+## Tips
+
+- Take the photo from inside, straight at the window, with the blind fully raised.
+- After replacing an image with a file of the same name, add `?v=2` to the URL to bypass the browser cache.
+
+## License
+
+MIT
