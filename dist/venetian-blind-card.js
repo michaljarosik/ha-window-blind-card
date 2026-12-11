@@ -4,7 +4,7 @@
  * MIT License
  */
 
-const CARD_VERSION = "1.0.0";
+const CARD_VERSION = "1.1.0";
 
 const TRANSLATIONS = {
   en: {
@@ -29,6 +29,7 @@ const TRANSLATIONS = {
       night_dim: "Dim after sunset",
       show_frame: "Show window frame lines",
       invert_tilt: "Invert slat direction (0 % = open)",
+      color: "Blind color",
     },
   },
   sk: {
@@ -53,6 +54,7 @@ const TRANSLATIONS = {
       night_dim: "Stmaviť po západe slnka",
       show_frame: "Zobraziť priečky okna",
       invert_tilt: "Otočiť smer lamiel (0 % = otvorené)",
+      color: "Farba žalúzií",
     },
   },
   cs: {
@@ -77,6 +79,7 @@ const TRANSLATIONS = {
       night_dim: "Ztmavit po západu slunce",
       show_frame: "Zobrazit příčky okna",
       invert_tilt: "Otočit směr lamel (0 % = otevřené)",
+      color: "Barva žaluzií",
     },
   },
 };
@@ -103,6 +106,27 @@ const SUPPORT_SET_POSITION = 4;
 const SUPPORT_OPEN_TILT = 16;
 const SUPPORT_CLOSE_TILT = 32;
 const SUPPORT_SET_TILT_POSITION = 128;
+const DEFAULT_COLOR = [200, 204, 210];
+
+// accepts [r, g, b], "#rgb", "#rrggbb" or "rgb(r, g, b)"
+function parseColor(c) {
+  if (Array.isArray(c) && c.length >= 3) return c.slice(0, 3).map((v) => Math.max(0, Math.min(255, Number(v) || 0)));
+  if (typeof c === "string") {
+    const s = c.trim();
+    let m = s.match(/^#([0-9a-f]{3})$/i);
+    if (m) return m[1].split("").map((h) => parseInt(h + h, 16));
+    m = s.match(/^#([0-9a-f]{6})$/i);
+    if (m) return [0, 2, 4].map((i) => parseInt(m[1].substr(i, 2), 16));
+    m = s.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+    if (m) return [m[1], m[2], m[3]].map((v) => Math.min(255, Number(v)));
+  }
+  return DEFAULT_COLOR;
+}
+
+function shade(rgb, f) {
+  return `rgb(${rgb.map((v) => Math.max(0, Math.min(255, Math.round(v * f)))).join(",")})`;
+}
+
 const BOX = 9; // height of the top box in px
 const PAD = 10; // window frame padding in px
 
@@ -123,10 +147,10 @@ const STYLE = `
          z-index: 1; pointer-events: none; }
   .glass.night.dimmed .dim { opacity: 1; }
   .mull { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(255, 255, 255, .18); }
-  .box { position: absolute; left: 0; right: 0; top: 0; height: ${BOX}px; background: linear-gradient(#9aa0a8, #6d737b); z-index: 3; }
+  .box { position: absolute; left: 0; right: 0; top: 0; height: ${BOX}px; background: var(--vbc-box, linear-gradient(#9aa0a8, #6d737b)); z-index: 3; }
   .blind { position: absolute; left: 0; right: 0; top: ${BOX}px; overflow: hidden; transition: height .35s ease; z-index: 2; }
   .slat { position: absolute; left: 0; right: 0; border-radius: 1px; transition: height .35s ease, top .35s ease; }
-  .rail { position: absolute; left: -1px; right: -1px; height: 5px; background: linear-gradient(#a7adb5, #70767e); border-radius: 2px; }
+  .rail { position: absolute; left: -1px; right: -1px; height: 5px; background: var(--vbc-rail, linear-gradient(#a7adb5, #70767e)); border-radius: 2px; }
   .cord { position: absolute; top: 0; width: 1px; background: rgba(40, 40, 40, .35); }
   .handle { position: absolute; left: 50%; transform: translate(-50%, -50%); width: 34px; height: 34px; border-radius: 50%;
             background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .35); display: flex; align-items: center; justify-content: center;
@@ -484,11 +508,12 @@ class VenetianBlindCard extends HTMLElement {
     const pitch = 13;
     const closedness = (100 - tilt) / 100;
     const th = Math.max(1, Math.round(1 + closedness * 12));
-    const light = Math.round(200 - closedness * 40);
-    const dark = Math.round(150 - closedness * 40);
+    const rgb = parseColor(c.color);
     const shadow = `0 1px ${closedness > 0.5 ? 2 : 1}px rgba(0,0,0,${(0.08 + closedness * 0.2).toFixed(2)})`;
     const opacity = (0.7 + closedness * 0.3).toFixed(2);
-    const bg = `linear-gradient(rgb(${light},${light + 4},${light + 10}),rgb(${dark},${dark + 4},${dark + 8}))`;
+    const bg = `linear-gradient(${shade(rgb, 1 - closedness * 0.2)},${shade(rgb, 0.75 - closedness * 0.2)})`;
+    this._el.glass.style.setProperty("--vbc-box", `linear-gradient(${shade(rgb, 0.77)},${shade(rgb, 0.55)})`);
+    this._el.glass.style.setProperty("--vbc-rail", `linear-gradient(${shade(rgb, 0.84)},${shade(rgb, 0.57)})`);
 
     let html = ["20%", "50%", "80%"]
       .map((l) => `<div class="cord" style="left:${l};height:${covered}px"></div>`)
@@ -541,6 +566,7 @@ class VenetianBlindCardEditor extends HTMLElement {
       { name: "keep_tilt", selector: { boolean: {} } },
       { name: "night_dim", selector: { boolean: {} } },
       { name: "show_frame", selector: { boolean: {} } },
+      { name: "color", selector: { color_rgb: {} } },
       { name: "invert_tilt", selector: { boolean: {} } },
     ];
   }
@@ -562,7 +588,9 @@ class VenetianBlindCardEditor extends HTMLElement {
     }
     this._form.hass = this._hass;
     this._form.schema = this._schema();
-    this._form.data = { night_dim: true, ...this._config };
+    const data = { night_dim: true, ...this._config };
+    if (data.color !== undefined && !Array.isArray(data.color)) data.color = parseColor(data.color);
+    this._form.data = data;
   }
 }
 

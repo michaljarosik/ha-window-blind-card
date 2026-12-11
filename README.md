@@ -14,6 +14,7 @@ A graphical Lovelace card for **venetian blinds** in Home Assistant. It draws th
 - A command is sent only once you release the handle
 - Optional photo of your own window as the background, with a separate night photo
 - Automatic dimming after sunset (uses `sun.sun`)
+- Any blind color: white, anthracite, wood or your own
 - **Keep slats open when lowering**: many motors (e.g. Somfy) close the slats while moving down. With `keep_tilt` the card restores the previous slat angle (or fully open)
   - Somfy via **Overkiz**: uses `overkiz.set_cover_position_and_tilt`, so it happens in one move
   - any other integration: sets the position and restores the tilt once the blind stops
@@ -50,6 +51,7 @@ image: /local/window-living-room.jpg
 image_night: /local/window-living-room-night.jpg
 aspect_ratio: 0.84
 keep_tilt: true
+color: "#464a50"
 ```
 
 | Option | Type | Default | Description |
@@ -65,7 +67,20 @@ keep_tilt: true
 | `keep_tilt` | boolean | `false` | Keep slats open when lowering the blind with the card |
 | `night_dim` | boolean | `true` | Dim the picture after sunset |
 | `show_frame` | boolean | `true` without image, `false` with image | Draw window frame lines |
+| `color` | color | light grey | Color of the slats, head box and bottom rail. `[r, g, b]`, `"#rrggbb"` or `"rgb(r, g, b)"` |
 | `invert_tilt` | boolean | `false` | For devices that report 0 % tilt as open. The card always shows 100 % = open |
+
+## Colors
+
+![Color examples](images/colors.png)
+
+```yaml
+color: "#ffffff"        # white
+color: "#464a50"        # anthracite
+color: [170, 120, 75]   # wood
+```
+
+The visual editor offers a color picker.
 
 ## Supported covers
 
