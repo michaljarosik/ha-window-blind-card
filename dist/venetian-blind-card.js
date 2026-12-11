@@ -12,6 +12,8 @@ const TRANSLATIONS = {
     slats: "slats",
     badge_height: "Height",
     badge_slats: "Slats",
+    open: "Open",
+    close: "Close",
     unavailable: "unavailable",
     missing_entity: "Please define an entity",
     description: "Graphical control of venetian blinds with position and slat tilt",
@@ -26,6 +28,7 @@ const TRANSLATIONS = {
       keep_tilt: "Keep slats open when lowering",
       night_dim: "Dim after sunset",
       show_frame: "Show window frame lines",
+      invert_tilt: "Invert slat direction (0 % = open)",
     },
   },
   sk: {
@@ -33,6 +36,8 @@ const TRANSLATIONS = {
     slats: "lamely",
     badge_height: "Výška",
     badge_slats: "Lamely",
+    open: "Otvoriť",
+    close: "Zavrieť",
     unavailable: "nedostupné",
     missing_entity: "Zadaj entitu",
     description: "Grafické ovládanie žalúzií s výškou a náklonom lamiel",
@@ -47,6 +52,7 @@ const TRANSLATIONS = {
       keep_tilt: "Pri sťahovaní nechať lamely otvorené",
       night_dim: "Stmaviť po západe slnka",
       show_frame: "Zobraziť priečky okna",
+      invert_tilt: "Otočiť smer lamiel (0 % = otvorené)",
     },
   },
   cs: {
@@ -54,6 +60,8 @@ const TRANSLATIONS = {
     slats: "lamely",
     badge_height: "Výška",
     badge_slats: "Lamely",
+    open: "Otevřít",
+    close: "Zavřít",
     unavailable: "nedostupné",
     missing_entity: "Zadejte entitu",
     description: "Grafické ovládání žaluzií s výškou a náklonem lamel",
@@ -68,6 +76,7 @@ const TRANSLATIONS = {
       keep_tilt: "Při stahování nechat lamely otevřené",
       night_dim: "Ztmavit po západu slunce",
       show_frame: "Zobrazit příčky okna",
+      invert_tilt: "Otočit směr lamel (0 % = otevřené)",
     },
   },
 };
@@ -90,6 +99,9 @@ function t(hass, key) {
   return v || d || key;
 }
 
+const SUPPORT_SET_POSITION = 4;
+const SUPPORT_OPEN_TILT = 16;
+const SUPPORT_CLOSE_TILT = 32;
 const SUPPORT_SET_TILT_POSITION = 128;
 const BOX = 9; // height of the top box in px
 const PAD = 10; // window frame padding in px
@@ -178,15 +190,50 @@ class VenetianBlindCard extends HTMLElement {
     return p !== undefined && p !== null ? Number(p) : s.state === "open" ? 100 : 0;
   }
 
+  _features() {
+    const s = this._st();
+    return s ? Number(s.attributes.supported_features) || 0 : 0;
+  }
+
+  // the card always works with 100 = slats open; invert_tilt maps the device's own scale
+  _tiltFromDevice(v) {
+    return this._config.invert_tilt ? 100 - v : v;
+  }
+
+  _tiltToDevice(v) {
+    return this._config.invert_tilt ? 100 - v : v;
+  }
+
   _tilt() {
     const s = this._st();
     const v = s && s.attributes.current_tilt_position;
-    return v !== undefined && v !== null ? Number(v) : 50;
+    return v !== undefined && v !== null ? this._tiltFromDevice(Number(v)) : 50;
+  }
+
+  _hasTiltValue() {
+    const s = this._st();
+    return !!s && s.attributes.current_tilt_position !== undefined && s.attributes.current_tilt_position !== null;
+  }
+
+  _hasPosition() {
+    return (this._features() & SUPPORT_SET_POSITION) !== 0;
+  }
+
+  _hasTiltPosition() {
+    return (this._features() & SUPPORT_SET_TILT_POSITION) !== 0;
   }
 
   _hasTilt() {
-    const s = this._st();
-    return !!s && (s.attributes.supported_features & SUPPORT_SET_TILT_POSITION) !== 0;
+    return (this._features() & (SUPPORT_SET_TILT_POSITION | SUPPORT_OPEN_TILT | SUPPORT_CLOSE_TILT)) !== 0;
+  }
+
+  _setTilt(v) {
+    const entity_id = this._config.entity;
+    if (this._hasTiltPosition()) {
+      this._hass.callService("cover", "set_cover_tilt_position", { entity_id, tilt_position: this._tiltToDevice(v) });
+    } else {
+      this._hass.callService("cover", v >= 50 ? "open_cover_tilt" : "close_cover_tilt", { entity_id });
+    }
   }
 
   _isOverkiz() {
@@ -329,7 +376,11 @@ class VenetianBlindCard extends HTMLElement {
     if (d.val !== null && d.val !== d.startVal) {
       const entity_id = this._config.entity;
       if (d.kind === "tilt") {
-        this._hass.callService("cover", "set_cover_tilt_position", { entity_id, tilt_position: d.val });
+        if (this._hasTiltPosition()) this._setTilt(d.val);
+        else this._hass.callService("cover", d.val > d.startVal ? "open_cover_tilt" : "close_cover_tilt", { entity_id });
+      } else if (!this._hasPosition()) {
+        // open / close only covers: the drag direction decides
+        this._hass.callService("cover", d.val > d.pos0 ? "open_cover" : "close_cover", { entity_id });
       } else {
         const lowering = d.val < d.pos0;
         const keepTilt = this._config.keep_tilt && lowering && this._hasTilt();
@@ -338,7 +389,7 @@ class VenetianBlindCard extends HTMLElement {
           this._hass.callService("overkiz", "set_cover_position_and_tilt", {
             entity_id,
             position: d.val,
-            tilt_position: tilt,
+            tilt_position: this._tiltToDevice(tilt),
           });
         } else {
           this._hass.callService("cover", "set_cover_position", { entity_id, position: d.val });
@@ -366,12 +417,7 @@ class VenetianBlindCard extends HTMLElement {
     }
     if (Math.abs(this._pos() - r.target) <= 2 && (r.seenMoving || Date.now() > r.until - 170000)) {
       this._restore = null;
-      if (Math.abs(this._tilt() - r.tilt) > 2) {
-        this._hass.callService("cover", "set_cover_tilt_position", {
-          entity_id: this._config.entity,
-          tilt_position: r.tilt,
-        });
-      }
+      if (!this._hasTiltValue() || Math.abs(this._tilt() - r.tilt) > 2) this._setTilt(r.tilt);
     }
   }
 
@@ -398,11 +444,24 @@ class VenetianBlindCard extends HTMLElement {
         ? this._hass.formatEntityState(st)
         : st.state
       : t(this._hass, "unavailable");
+    const hasPos = this._hasPosition() || (st && st.attributes.current_position !== undefined);
+    const tiltPct = hasTilt && this._hasTiltValue();
     this._el.s.textContent =
-      `${stateTxt} · ${t(this._hass, "height")} ${pos} %` + (hasTilt ? ` · ${t(this._hass, "slats")} ${tilt} %` : "");
+      stateTxt +
+      (hasPos ? ` · ${t(this._hass, "height")} ${pos} %` : "") +
+      (tiltPct ? ` · ${t(this._hass, "slats")} ${tilt} %` : "");
     const kind = this._drag ? this._drag.kind : "position";
-    this._el.badge.textContent =
-      kind === "tilt" ? `${t(this._hass, "badge_slats")} ${tilt} %` : `${t(this._hass, "badge_height")} ${pos} %`;
+    const d = this._drag;
+    const dir = d && d.val !== null ? t(this._hass, d.val > d.startVal ? "open" : "close") : "";
+    if (kind === "tilt") {
+      this._el.badge.textContent = this._hasTiltPosition()
+        ? `${t(this._hass, "badge_slats")} ${tilt} %`
+        : `${t(this._hass, "badge_slats")}: ${dir}`;
+    } else {
+      this._el.badge.textContent = this._hasPosition()
+        ? `${t(this._hass, "badge_height")} ${pos} %`
+        : `${t(this._hass, "badge_height")}: ${dir}`;
+    }
 
     // day / night
     const sun = this._hass.states["sun.sun"];
@@ -482,6 +541,7 @@ class VenetianBlindCardEditor extends HTMLElement {
       { name: "keep_tilt", selector: { boolean: {} } },
       { name: "night_dim", selector: { boolean: {} } },
       { name: "show_frame", selector: { boolean: {} } },
+      { name: "invert_tilt", selector: { boolean: {} } },
     ];
   }
 

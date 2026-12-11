@@ -20,7 +20,7 @@ A graphical Lovelace card for **venetian blinds** in Home Assistant. It draws th
 - Tapping the name opens the standard more-info dialog
 - Visual editor, no YAML needed
 - Interface in English, with Slovak and Czech translations following your Home Assistant language
-- Works with covers without tilt (the tilt handle is hidden)
+- Works with most cover integrations, see [Supported covers](#supported-covers)
 
 ## Installation
 
@@ -65,6 +65,20 @@ keep_tilt: true
 | `keep_tilt` | boolean | `false` | Keep slats open when lowering the blind with the card |
 | `night_dim` | boolean | `true` | Dim the picture after sunset |
 | `show_frame` | boolean | `true` without image, `false` with image | Draw window frame lines |
+| `invert_tilt` | boolean | `false` | For devices that report 0 % tilt as open. The card always shows 100 % = open |
+
+## Supported covers
+
+The card uses the standard Home Assistant `cover` actions, so it does not depend on a specific brand. What it can do follows what the integration supports:
+
+| Your cover supports | Bottom handle | Right handle |
+| --- | --- | --- |
+| Position and tilt position | sets exact height | sets exact slat angle |
+| Position only (roller blinds, curtains) | sets exact height | hidden |
+| Open / close only (e.g. Somfy RTS) | drag down closes, drag up opens | – |
+| Tilt open / close only | – | drag up opens, drag down closes the slats |
+
+Home Assistant defines 100 % tilt as open. If your slats close when the card says they open, enable `invert_tilt`.
 
 ## Tips
 
