@@ -27,7 +27,7 @@ A graphical Lovelace card for **venetian blinds** in Home Assistant. It draws th
 ### HACS (custom repository)
 
 1. HACS → ⋮ → **Custom repositories**
-2. Repository: `https://github.com/<owner>/venetian-blind-card`, type **Dashboard**
+2. Repository: `https://github.com/michaljarosik/ha-venetian-blind-card`, type **Dashboard**
 3. Find **Venetian Blind Card**, click **Download**
 4. Reload the browser (the resource is added automatically)
 

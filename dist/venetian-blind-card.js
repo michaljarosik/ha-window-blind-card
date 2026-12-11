@@ -1,6 +1,6 @@
 /*
  * Venetian Blind Card – graphical Lovelace card for venetian blinds
- * https://github.com/<owner>/venetian-blind-card
+ * https://github.com/michaljarosik/ha-venetian-blind-card
  * MIT License
  */
 
@@ -516,7 +516,7 @@ if (!window.customCards.some((c) => c.type === "venetian-blind-card")) {
     name: "Venetian Blind Card",
     description: t(null, "description"),
     preview: true,
-    documentationURL: "https://github.com/<owner>/venetian-blind-card",
+    documentationURL: "https://github.com/michaljarosik/ha-venetian-blind-card",
   });
 }
 
