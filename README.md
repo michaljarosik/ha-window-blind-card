@@ -65,7 +65,7 @@ color: "#464a50"
 | `max_height` | number | `560` | Maximum height in px when `aspect_ratio` is used |
 | `height` | number | `260` | Window height in px when `aspect_ratio` is not used |
 | `keep_tilt` | boolean | `false` | Keep slats open when lowering the blind with the card |
-| `night_dim` | boolean | `true` | Dim the picture after sunset |
+| `night_dim` | boolean | `true` | Dim the day photo after sunset when no `image_night` is set. In the editor this switch is shown only while there is no night photo |
 | `show_frame` | boolean | `true` without image, `false` with image | Draw window frame lines |
 | `color` | color | light grey | Color of the slats, head box and bottom rail. `[r, g, b]`, `"#rrggbb"` or `"rgb(r, g, b)"` |
 | `invert_tilt` | boolean | `false` | For devices that report 0 % tilt as open. The card always shows 100 % = open |

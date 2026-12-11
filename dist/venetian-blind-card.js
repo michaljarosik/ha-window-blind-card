@@ -4,7 +4,7 @@
  * MIT License
  */
 
-const CARD_VERSION = "1.2.0";
+const CARD_VERSION = "1.2.1";
 
 const TRANSLATIONS = {
   en: {
@@ -26,7 +26,7 @@ const TRANSLATIONS = {
       aspect_ratio: "Aspect ratio (width / height)",
       height: "Height in px (without aspect ratio)",
       keep_tilt: "Keep slats open when lowering",
-      night_dim: "Dim after sunset",
+      night_dim: "Dim the day photo after sunset",
       show_frame: "Show window frame lines",
       invert_tilt: "Invert slat direction (0 % = open)",
       color: "Blind color",
@@ -51,7 +51,7 @@ const TRANSLATIONS = {
       aspect_ratio: "Pomer strán (šírka / výška)",
       height: "Výška v px (bez pomeru strán)",
       keep_tilt: "Pri sťahovaní nechať lamely otvorené",
-      night_dim: "Stmaviť po západe slnka",
+      night_dim: "Stmaviť dennú fotku po západe slnka",
       show_frame: "Zobraziť priečky okna",
       invert_tilt: "Otočiť smer lamiel (0 % = otvorené)",
       color: "Farba žalúzií",
@@ -76,7 +76,7 @@ const TRANSLATIONS = {
       aspect_ratio: "Poměr stran (šířka / výška)",
       height: "Výška v px (bez poměru stran)",
       keep_tilt: "Při stahování nechat lamely otevřené",
-      night_dim: "Ztmavit po západu slunce",
+      night_dim: "Ztmavit denní fotku po západu slunce",
       show_frame: "Zobrazit příčky okna",
       invert_tilt: "Otočit směr lamel (0 % = otevřené)",
       color: "Barva žaluzií",
@@ -590,6 +590,8 @@ class VenetianBlindCardEditor extends HTMLElement {
       { name: "name", selector: { text: {} } },
       { name: "image", selector: { media: { accept: ["image/*"], image_upload: true, hide_content_type: true } } },
       { name: "image_night", selector: { media: { accept: ["image/*"], image_upload: true, hide_content_type: true } } },
+      // only meaningful without a night photo
+      ...(imageId(this._config.image_night) ? [] : [{ name: "night_dim", selector: { boolean: {} } }]),
       {
         type: "grid",
         name: "",
@@ -600,7 +602,6 @@ class VenetianBlindCardEditor extends HTMLElement {
       },
       { name: "image_position", selector: { text: {} } },
       { name: "keep_tilt", selector: { boolean: {} } },
-      { name: "night_dim", selector: { boolean: {} } },
       { name: "show_frame", selector: { boolean: {} } },
       { name: "color", selector: { color_rgb: {} } },
       { name: "invert_tilt", selector: { boolean: {} } },
@@ -621,7 +622,9 @@ class VenetianBlindCardEditor extends HTMLElement {
         Object.keys(config).forEach((k) => {
           if (config[k] === "" || config[k] === undefined || config[k] === null) delete config[k];
         });
+        const nightChanged = !!imageId(config.image_night) !== !!imageId(this._config.image_night);
         this._config = config;
+        if (nightChanged) this._form.schema = this._schema();
         this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
       });
       this.appendChild(this._form);
