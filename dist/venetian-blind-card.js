@@ -4,7 +4,7 @@
  * MIT License
  */
 
-const CARD_VERSION = "1.2.1";
+const CARD_VERSION = "1.4.0";
 
 const TRANSLATIONS = {
   en: {
@@ -20,12 +20,18 @@ const TRANSLATIONS = {
     editor: {
       entity: "Entity",
       name: "Name",
-      image: "Background image (URL)",
-      image_night: "Night image (URL)",
+      image: "Background image",
+      image_night: "Night image",
+      image_url: "…or image URL",
+      crop_hint: "After choosing a photo you can crop it to the window glass.",
       image_position: "Image position (CSS)",
       aspect_ratio: "Aspect ratio (width / height)",
       height: "Height in px (without aspect ratio)",
-      keep_tilt: "Keep slats open when lowering",
+      tilt_after_lowering: "Slats after lowering",
+      tilt_after_lowering_device: "As the motor sets them",
+      tilt_after_lowering_keep: "Keep the previous angle",
+      tilt_after_lowering_fixed: "Fixed angle",
+      lowered_tilt: "Slat angle after lowering (100 % = open)",
       night_dim: "Dim the day photo after sunset",
       show_frame: "Show window frame lines",
       invert_tilt: "Invert slat direction (0 % = open)",
@@ -45,12 +51,18 @@ const TRANSLATIONS = {
     editor: {
       entity: "Entita",
       name: "Názov",
-      image: "Obrázok pozadia (URL)",
-      image_night: "Nočný obrázok (URL)",
+      image: "Obrázok pozadia",
+      image_night: "Nočný obrázok",
+      image_url: "…alebo adresa obrázka",
+      crop_hint: "Po výbere fotky ju môžeš orezať len na sklo okna.",
       image_position: "Pozícia obrázka (CSS)",
       aspect_ratio: "Pomer strán (šírka / výška)",
       height: "Výška v px (bez pomeru strán)",
-      keep_tilt: "Pri sťahovaní nechať lamely otvorené",
+      tilt_after_lowering: "Lamely po stiahnutí",
+      tilt_after_lowering_device: "Podľa motora",
+      tilt_after_lowering_keep: "Ponechať predchádzajúci uhol",
+      tilt_after_lowering_fixed: "Pevný uhol",
+      lowered_tilt: "Uhol lamiel po stiahnutí (100 % = otvorené)",
       night_dim: "Stmaviť dennú fotku po západe slnka",
       show_frame: "Zobraziť priečky okna",
       invert_tilt: "Otočiť smer lamiel (0 % = otvorené)",
@@ -70,12 +82,18 @@ const TRANSLATIONS = {
     editor: {
       entity: "Entita",
       name: "Název",
-      image: "Obrázek pozadí (URL)",
-      image_night: "Noční obrázek (URL)",
+      image: "Obrázek pozadí",
+      image_night: "Noční obrázek",
+      image_url: "…nebo adresa obrázku",
+      crop_hint: "Po výběru fotky ji můžete oříznout jen na sklo okna.",
       image_position: "Pozice obrázku (CSS)",
       aspect_ratio: "Poměr stran (šířka / výška)",
       height: "Výška v px (bez poměru stran)",
-      keep_tilt: "Při stahování nechat lamely otevřené",
+      tilt_after_lowering: "Lamely po stažení",
+      tilt_after_lowering_device: "Podle motoru",
+      tilt_after_lowering_keep: "Ponechat předchozí úhel",
+      tilt_after_lowering_fixed: "Pevný úhel",
+      lowered_tilt: "Úhel lamel po stažení (100 % = otevřené)",
       night_dim: "Ztmavit denní fotku po západu slunce",
       show_frame: "Zobrazit příčky okna",
       invert_tilt: "Otočit směr lamel (0 % = otevřené)",
@@ -181,7 +199,7 @@ class VenetianBlindCard extends HTMLElement {
 
   static getStubConfig(hass) {
     const entity = Object.keys(hass.states).find((k) => k.startsWith("cover.")) || "";
-    return { entity, keep_tilt: true };
+    return { entity, tilt_after_lowering: "keep" };
   }
 
   setConfig(config) {
@@ -267,6 +285,21 @@ class VenetianBlindCard extends HTMLElement {
     } else {
       this._hass.callService("cover", v >= 50 ? "open_cover_tilt" : "close_cover_tilt", { entity_id });
     }
+  }
+
+  // "device" | "keep" | "fixed"; keep_tilt: true is the older spelling of "keep"
+  _tiltAfterLowering() {
+    const m = this._config.tilt_after_lowering;
+    if (m === "keep" || m === "fixed" || m === "device") return m;
+    return this._config.keep_tilt ? "keep" : "device";
+  }
+
+  _loweredTilt(tilt0) {
+    if (this._tiltAfterLowering() === "fixed") {
+      const v = Number(this._config.lowered_tilt);
+      return Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : 50;
+    }
+    return tilt0 > 0 ? tilt0 : 100;
   }
 
   _isOverkiz() {
@@ -416,8 +449,8 @@ class VenetianBlindCard extends HTMLElement {
         this._hass.callService("cover", d.val > d.pos0 ? "open_cover" : "close_cover", { entity_id });
       } else {
         const lowering = d.val < d.pos0;
-        const keepTilt = this._config.keep_tilt && lowering && this._hasTilt();
-        const tilt = d.tilt0 > 0 ? d.tilt0 : 100;
+        const keepTilt = this._tiltAfterLowering() !== "device" && lowering && this._hasTilt();
+        const tilt = this._loweredTilt(d.tilt0);
         if (keepTilt && this._isOverkiz()) {
           this._hass.callService("overkiz", "set_cover_position_and_tilt", {
             entity_id,
@@ -573,6 +606,37 @@ class VenetianBlindCard extends HTMLElement {
 
 /* ---------- visual editor ---------- */
 
+const MEDIA_SELECTOR = { media: { accept: ["image/*"], image_upload: true, hide_content_type: true } };
+const IMAGE_KEYS = ["image", "image_night"];
+
+// Home Assistant's own upload field with its image cropper (the one used for profile pictures).
+// It is loaded lazily by the frontend, so we wake it up by rendering a media selector off-screen.
+let pictureUploadPromise;
+function loadPictureUpload(hass) {
+  if (customElements.get("ha-picture-upload")) return Promise.resolve(true);
+  if (!pictureUploadPromise) {
+    pictureUploadPromise = new Promise((resolve) => {
+      const probe = document.createElement("ha-form");
+      probe.style.cssText = "position:fixed;left:-10000px;top:0;width:300px;visibility:hidden";
+      probe.hass = hass;
+      probe.schema = [{ name: "x", selector: MEDIA_SELECTOR }];
+      probe.data = {};
+      document.body.appendChild(probe);
+      const done = (ok) => {
+        probe.remove();
+        resolve(ok);
+      };
+      customElements.whenDefined("ha-picture-upload").then(() => done(true));
+      setTimeout(() => done(!!customElements.get("ha-picture-upload")), 5000);
+    });
+  }
+  return pictureUploadPromise;
+}
+
+function flatNames(schema) {
+  return schema.flatMap((s) => (s.schema ? flatNames(s.schema) : s.name ? [s.name] : []));
+}
+
 class VenetianBlindCardEditor extends HTMLElement {
   setConfig(config) {
     this._config = { ...config };
@@ -584,12 +648,21 @@ class VenetianBlindCardEditor extends HTMLElement {
     this._update();
   }
 
-  _schema() {
+  _mode() {
+    const m = this._config.tilt_after_lowering;
+    if (m) return m;
+    return this._config.keep_tilt ? "keep" : "device";
+  }
+
+  _topSchema() {
     return [
       { name: "entity", required: true, selector: { entity: { domain: "cover" } } },
       { name: "name", selector: { text: {} } },
-      { name: "image", selector: { media: { accept: ["image/*"], image_upload: true, hide_content_type: true } } },
-      { name: "image_night", selector: { media: { accept: ["image/*"], image_upload: true, hide_content_type: true } } },
+    ];
+  }
+
+  _restSchema() {
+    return [
       // only meaningful without a night photo
       ...(imageId(this._config.image_night) ? [] : [{ name: "night_dim", selector: { boolean: {} } }]),
       {
@@ -601,42 +674,167 @@ class VenetianBlindCardEditor extends HTMLElement {
         ],
       },
       { name: "image_position", selector: { text: {} } },
-      { name: "keep_tilt", selector: { boolean: {} } },
+      {
+        name: "tilt_after_lowering",
+        selector: {
+          select: {
+            mode: "dropdown",
+            options: ["device", "keep", "fixed"].map((value) => ({
+              value,
+              label: t(this._hass, `editor.tilt_after_lowering_${value}`),
+            })),
+          },
+        },
+      },
+      ...(this._mode() === "fixed"
+        ? [{ name: "lowered_tilt", selector: { number: { min: 0, max: 100, step: 5, mode: "slider", unit_of_measurement: "%" } } }]
+        : []),
       { name: "show_frame", selector: { boolean: {} } },
       { name: "color", selector: { color_rgb: {} } },
       { name: "invert_tilt", selector: { boolean: {} } },
     ];
   }
 
+  // schema used for one image when the cropper is not available
+  _mediaSchema(key) {
+    return [{ name: key, selector: MEDIA_SELECTOR }];
+  }
+
+  _urlSchema(key) {
+    return [{ name: key, selector: { text: {} } }];
+  }
+
+  _formData() {
+    const data = { night_dim: true, ...this._config, tilt_after_lowering: this._mode() };
+    delete data.keep_tilt;
+    if (data.color !== undefined && !Array.isArray(data.color)) data.color = parseColor(data.color);
+    return data;
+  }
+
+  _makeForm(schemaFn, mapData) {
+    const form = document.createElement("ha-form");
+    form.computeLabel = (s) => t(this._hass, `editor.${s.name}`);
+    form._schemaFn = schemaFn;
+    form._mapData = mapData || ((d) => d);
+    form.addEventListener("value-changed", (ev) => {
+      ev.stopPropagation();
+      const v = ev.detail.value || {};
+      const patch = {};
+      flatNames(form.schema).forEach((k) => (patch[k] = v[k]));
+      this._apply(patch);
+    });
+    return form;
+  }
+
+  _apply(patch) {
+    const config = { ...this._config, ...patch };
+    // store images as a plain string (URL or media-source id) to keep YAML simple
+    IMAGE_KEYS.forEach((k) => {
+      if (config[k] && typeof config[k] === "object") config[k] = imageId(config[k]);
+    });
+    Object.keys(config).forEach((k) => {
+      if (config[k] === "" || config[k] === undefined || config[k] === null) delete config[k];
+    });
+    // the editor writes the newer option; drop the old one
+    if (config.tilt_after_lowering) delete config.keep_tilt;
+    if (config.tilt_after_lowering === "fixed" && config.lowered_tilt === undefined) config.lowered_tilt = 50;
+    if (config.tilt_after_lowering !== "fixed") delete config.lowered_tilt;
+    // keep the YAML short: leave out values that equal the defaults
+    if (config.night_dim === true) delete config.night_dim;
+    if (config.tilt_after_lowering === "device") delete config.tilt_after_lowering;
+    this._config = config;
+    this._refresh();
+    this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
+  }
+
+  _build() {
+    this._built = true;
+    const style = document.createElement("style");
+    style.textContent = `
+      .vbc-img { margin: 16px 0 8px; }
+      .vbc-img .vbc-label { font-weight: 500; margin-bottom: 8px; color: var(--primary-text-color); }
+      .vbc-img .vbc-hint { font-size: 12px; color: var(--secondary-text-color); margin: 4px 0 8px; }
+      .vbc-img ha-picture-upload { display: block; margin-bottom: 8px; }
+    `;
+    this.appendChild(style);
+    this._forms = [];
+    this._top = this._makeForm(() => this._topSchema());
+    this.appendChild(this._top);
+    this._forms.push(this._top);
+    this._imgWrap = document.createElement("div");
+    this.appendChild(this._imgWrap);
+    this._rest = this._makeForm(() => this._restSchema());
+    this.appendChild(this._rest);
+    this._forms.push(this._rest);
+    this._renderImages(false);
+    loadPictureUpload(this._hass).then((ok) => {
+      if (ok) this._renderImages(true);
+    });
+  }
+
+  _renderImages(withCropper) {
+    this._cropper = withCropper;
+    this._imgWrap.innerHTML = "";
+    this._forms = this._forms.filter((f) => f === this._top || f === this._rest);
+    this._uploads = {};
+    IMAGE_KEYS.forEach((key) => {
+      const box = document.createElement("div");
+      box.className = "vbc-img";
+      if (withCropper) {
+        const label = document.createElement("div");
+        label.className = "vbc-label";
+        label.textContent = t(this._hass, `editor.${key}`);
+        const hint = document.createElement("div");
+        hint.className = "vbc-hint";
+        hint.textContent = t(this._hass, "editor.crop_hint");
+        const up = document.createElement("ha-picture-upload");
+        up.crop = true;
+        up.original = true;
+        up.addEventListener("change", (ev) => {
+          ev.stopPropagation();
+          this._apply({ [key]: up.value || undefined });
+        });
+        this._uploads[key] = up;
+        const url = this._makeForm(() => this._urlSchema(key));
+        url.computeLabel = () => t(this._hass, "editor.image_url");
+        this._forms.push(url);
+        box.append(label, hint, up, url);
+      } else {
+        const media = this._makeForm(() => this._mediaSchema(key), (d) => ({
+          ...d,
+          [key]: typeof d[key] === "string" ? { media_content_id: d[key] } : d[key],
+        }));
+        this._forms.push(media);
+        box.append(media);
+      }
+      this._imgWrap.appendChild(box);
+    });
+    this._refresh();
+  }
+
+  _refresh() {
+    if (!this._built) return;
+    const data = this._formData();
+    this._forms.forEach((f) => {
+      f.hass = this._hass;
+      f.schema = f._schemaFn();
+      f.data = f._mapData(data);
+    });
+    const ratio = Number(this._config.aspect_ratio);
+    Object.entries(this._uploads || {}).forEach(([key, up]) => {
+      up.hass = this._hass;
+      up.cropOptions = { round: false, type: "image/jpeg", quality: 0.9, aspectRatio: ratio > 0 ? ratio : NaN };
+      const v = imageId(this._config[key]);
+      // the upload field can only preview real URLs, not media-source ids
+      const preview = v && !v.startsWith("media-source://") ? v : undefined;
+      if (up.value !== preview) up.value = preview;
+    });
+  }
+
   _update() {
     if (!this._hass || !this._config) return;
-    if (!this._form) {
-      this._form = document.createElement("ha-form");
-      this._form.computeLabel = (s) => t(this._hass, `editor.${s.name}`);
-      this._form.addEventListener("value-changed", (ev) => {
-        const config = { ...ev.detail.value };
-        // store images as a plain string (URL or media-source id) to keep YAML simple
-        ["image", "image_night"].forEach((k) => {
-          if (config[k] && typeof config[k] === "object") config[k] = imageId(config[k]);
-        });
-        Object.keys(config).forEach((k) => {
-          if (config[k] === "" || config[k] === undefined || config[k] === null) delete config[k];
-        });
-        const nightChanged = !!imageId(config.image_night) !== !!imageId(this._config.image_night);
-        this._config = config;
-        if (nightChanged) this._form.schema = this._schema();
-        this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
-      });
-      this.appendChild(this._form);
-    }
-    this._form.hass = this._hass;
-    this._form.schema = this._schema();
-    const data = { night_dim: true, ...this._config };
-    if (data.color !== undefined && !Array.isArray(data.color)) data.color = parseColor(data.color);
-    ["image", "image_night"].forEach((k) => {
-      if (typeof data[k] === "string") data[k] = { media_content_id: data[k] };
-    });
-    this._form.data = data;
+    if (!this._built) this._build();
+    this._refresh();
   }
 }
 

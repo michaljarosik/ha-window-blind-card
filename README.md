@@ -12,10 +12,10 @@ A graphical Lovelace card for **venetian blinds** in Home Assistant. It draws th
 - Two handles on the picture at the same time, with a live percentage badge while dragging
 - Only the handles react; tapping the picture does nothing, so the blind can't be moved by accident
 - A command is sent only once you release the handle
-- Upload a photo of your own window right in the card editor, plus an optional night photo
+- Upload a photo of your own window right in the card editor and crop it to the glass, plus an optional night photo
 - Automatic dimming after sunset (uses `sun.sun`)
 - Any blind color: white, anthracite, wood or your own
-- **Keep slats open when lowering**: many motors (e.g. Somfy) close the slats while moving down. With `keep_tilt` the card restores the previous slat angle (or fully open)
+- **Choose the slat angle after lowering**: many motors (e.g. Somfy) close the slats while moving down. The card can keep the previous angle or set a fixed angle of your choice
   - Somfy via **Overkiz**: uses `overkiz.set_cover_position_and_tilt`, so it happens in one move
   - any other integration: sets the position and restores the tilt once the blind stops
 - Tapping the name opens the standard more-info dialog
@@ -50,7 +50,8 @@ name: Living room
 image: media-source://image_upload/0123456789abcdef
 image_night: /local/window-living-room-night.jpg
 aspect_ratio: 0.84
-keep_tilt: true
+tilt_after_lowering: fixed
+lowered_tilt: 60
 color: "#464a50"
 ```
 
@@ -64,7 +65,8 @@ color: "#464a50"
 | `aspect_ratio` | number | – | Window width / height, e.g. `0.84` for a tall window. Overrides `height` |
 | `max_height` | number | `560` | Maximum height in px when `aspect_ratio` is used |
 | `height` | number | `260` | Window height in px when `aspect_ratio` is not used |
-| `keep_tilt` | boolean | `false` | Keep slats open when lowering the blind with the card |
+| `tilt_after_lowering` | string | `device` | Slats after lowering the blind with the card: `device` (as the motor sets them), `keep` (previous angle, or fully open if they were closed) or `fixed` (see `lowered_tilt`) |
+| `lowered_tilt` | number | `50` | Slat angle after lowering when `tilt_after_lowering: fixed`, 0–100 % (100 % = open) |
 | `night_dim` | boolean | `true` | Dim the day photo after sunset when no `image_night` is set. In the editor this switch is shown only while there is no night photo |
 | `show_frame` | boolean | `true` without image, `false` with image | Draw window frame lines |
 | `color` | color | light grey | Color of the slats, head box and bottom rail. `[r, g, b]`, `"#rrggbb"` or `"rgb(r, g, b)"` |
@@ -72,11 +74,16 @@ color: "#464a50"
 
 ## Your own window photo
 
-1. Edit the card and open **Background image**.
-2. Click the upload area and choose a photo from your computer or phone. Home Assistant stores it, no file copying needed.
-3. Optionally do the same for **Night image**.
+1. Edit the card and click **Background image**.
+2. Choose a photo from your computer or phone.
+3. A crop window opens, locked to the shape of the window in the card (`aspect_ratio`). Move and resize it so that only the window glass is inside, then confirm. Home Assistant stores the cropped photo, no file copying needed.
+4. Optionally do the same for **Night image**.
 
-You can also enter a URL instead, e.g. a file in `/config/www` as `/local/window.jpg`, or any `media-source://` id from the media browser.
+Tip: set **Aspect ratio** before uploading, so the crop frame has the right shape.
+
+You can also enter an image address instead, e.g. a file in `/config/www` as `/local/window.jpg`, or a `media-source://` id from the media browser.
+
+> The crop window is part of Home Assistant itself (the same one used for profile pictures). If a future Home Assistant version changes it, the editor falls back to a plain upload field without cropping.
 
 ## Colors
 
