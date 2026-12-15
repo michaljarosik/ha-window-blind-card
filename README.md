@@ -5,14 +5,18 @@ A graphical Lovelace card for **venetian blinds** in Home Assistant. It draws th
 - **bottom handle**: blind height (drag up to raise, down to lower)
 - **right handle**: slat tilt (drag up to open, down to close)
 
+**Use a photo of your own window.** Upload it right in the card editor, crop it to the glass, and the blind is drawn over your real window. Add a night photo too, or let the card dim the day photo after sunset. See [Your own window photo](#your-own-window-photo).
+
 ![Preview](images/preview.png)
+
+*Left: a window photo uploaded in the editor. Middle: the same card after sunset, dimmed automatically. Right: the drawn sky used when no photo is set. Photo of Prague by [Alice](https://unsplash.com/@thewonderalice) on [Unsplash](https://unsplash.com/photos/e6fhEghzFJU).*
 
 ## Features
 
+- A photo of your own window as the background, uploaded and cropped right in the card editor, plus an optional night photo
 - Two handles on the picture at the same time, with a live percentage badge while dragging
 - Only the handles react; tapping the picture does nothing, so the blind can't be moved by accident
 - A command is sent only once you release the handle
-- Upload a photo of your own window right in the card editor and crop it to the glass, plus an optional night photo
 - Automatic dimming after sunset (uses `sun.sun`)
 - Any blind color: white, anthracite, wood or your own
 - **Choose the slat angle after lowering**: many motors (e.g. Somfy) close the slats while moving down. The card can keep the previous angle or set a fixed angle of your choice
@@ -22,6 +26,22 @@ A graphical Lovelace card for **venetian blinds** in Home Assistant. It draws th
 - Visual editor, no YAML needed
 - Interface in English, with Slovak and Czech translations following your Home Assistant language
 - Works with most cover integrations, see [Supported covers](#supported-covers)
+
+## Your own window photo
+
+1. Edit the card and click **Background image**.
+2. Choose a photo from your computer or phone.
+3. A crop window opens, locked to the shape of the window in the card (`aspect_ratio`). Move and resize it so that only the window glass is inside, then confirm. Home Assistant stores the cropped photo, no file copying needed.
+4. Optionally do the same for **Night image**.
+
+Tips:
+
+- Take the photo from inside, straight at the window, with the blind fully raised.
+- Set **Aspect ratio** before uploading, so the crop frame has the right shape.
+
+You can also enter an image address instead, e.g. a file in `/config/www` as `/local/window.jpg`, or a `media-source://` id from the media browser. If you replace a `/local/...` file with one of the same name, add `?v=2` to the URL to bypass the browser cache.
+
+> The crop window is part of Home Assistant itself (the same one used for profile pictures). If a future Home Assistant version changes it, the editor falls back to a plain upload field without cropping.
 
 ## Installation
 
@@ -72,19 +92,6 @@ color: "#464a50"
 | `color` | color | light grey | Color of the slats, head box and bottom rail. `[r, g, b]`, `"#rrggbb"` or `"rgb(r, g, b)"` |
 | `invert_tilt` | boolean | `false` | For devices that report 0 % tilt as open. The card always shows 100 % = open |
 
-## Your own window photo
-
-1. Edit the card and click **Background image**.
-2. Choose a photo from your computer or phone.
-3. A crop window opens, locked to the shape of the window in the card (`aspect_ratio`). Move and resize it so that only the window glass is inside, then confirm. Home Assistant stores the cropped photo, no file copying needed.
-4. Optionally do the same for **Night image**.
-
-Tip: set **Aspect ratio** before uploading, so the crop frame has the right shape.
-
-You can also enter an image address instead, e.g. a file in `/config/www` as `/local/window.jpg`, or a `media-source://` id from the media browser.
-
-> The crop window is part of Home Assistant itself (the same one used for profile pictures). If a future Home Assistant version changes it, the editor falls back to a plain upload field without cropping.
-
 ## Colors
 
 ![Color examples](images/colors.png)
@@ -109,11 +116,6 @@ The card uses the standard Home Assistant `cover` actions, so it does not depend
 | Tilt open / close only | – | drag up opens, drag down closes the slats |
 
 Home Assistant defines 100 % tilt as open. If your slats close when the card says they open, enable `invert_tilt`.
-
-## Tips
-
-- Take the photo from inside, straight at the window, with the blind fully raised.
-- If you use a `/local/...` file and replace it with one of the same name, add `?v=2` to the URL to bypass the browser cache.
 
 ## License
 
