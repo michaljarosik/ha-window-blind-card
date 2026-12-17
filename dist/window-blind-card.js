@@ -4,7 +4,7 @@
  * MIT License
  */
 
-const CARD_VERSION = "1.5.0";
+const CARD_VERSION = "1.5.1";
 
 const TRANSLATIONS = {
   en: {
