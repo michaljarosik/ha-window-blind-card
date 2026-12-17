@@ -169,6 +169,12 @@ The card uses the standard Home Assistant `cover` actions, so it does not depend
 
 Home Assistant defines 100 % tilt as open. If your slats close when the card says they open, enable `invert_tilt`.
 
+## Support
+
+If the card is useful to you, you can buy me a coffee on Ko-fi. Thank you!
+
+[![Support me on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/michal_jar)
+
 ## License
 
 MIT
