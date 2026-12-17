@@ -1,6 +1,6 @@
 {
-  "name": "Venetian Blind Card",
-  "filename": "venetian-blind-card.js",
+  "name": "Window Blind Card",
+  "filename": "window-blind-card.js",
   "render_readme": true,
   "homeassistant": "2024.11.0"
 }
