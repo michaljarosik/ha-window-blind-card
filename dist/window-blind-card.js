@@ -4,7 +4,7 @@
  * MIT License
  */
 
-const CARD_VERSION = "1.5.1";
+const CARD_VERSION = "1.5.2";
 
 const TRANSLATIONS = {
   en: {
@@ -214,6 +214,20 @@ function parseColor(c) {
     if (m) return [m[1], m[2], m[3]].map((v) => Math.min(255, Number(v)));
   }
   return DEFAULT_COLOR;
+}
+
+// a CSS url("...") for an image address from the config; quotes, backslashes and line breaks are
+// percent-encoded so the value always stays inside the CSS string
+function cssUrl(url) {
+  return `url("${String(url).replace(/["\\\n\r\f]/g, (ch) => encodeURIComponent(ch))}")`;
+}
+
+// a div built without the HTML parser: config values only ever reach style properties
+function div(className, style) {
+  const el = document.createElement("div");
+  el.className = className;
+  Object.assign(el.style, style);
+  return el;
 }
 
 function shade(rgb, f) {
@@ -578,18 +592,19 @@ class WindowBlindCard extends HTMLElement {
   _renderFrame() {
     const c = this._config;
     if (!showFrame(c)) {
-      this._el.frame.innerHTML = "";
+      this._el.frame.replaceChildren();
       return;
     }
     const w = Math.max(1, Math.min(20, Number(c.frame_width) || 2));
     const color = frameColor(c.frame_color);
-    const bar = (axis, p) =>
-      axis === "v"
-        ? `<div class="bar v" style="left:calc(${p}% - ${w / 2}px);width:${w}px;background:${color}"></div>`
-        : `<div class="bar h" style="top:calc(${p}% - ${w / 2}px);height:${w}px;background:${color}"></div>`;
-    this._el.frame.innerHTML =
-      framePositions(c, "vertical").map((p) => bar("v", p)).join("") +
-      framePositions(c, "horizontal").map((p) => bar("h", p)).join("");
+    this._el.frame.replaceChildren(
+      ...framePositions(c, "vertical").map((p) =>
+        div("bar v", { left: `calc(${p}% - ${w / 2}px)`, width: `${w}px`, background: color })
+      ),
+      ...framePositions(c, "horizontal").map((p) =>
+        div("bar h", { top: `calc(${p}% - ${w / 2}px)`, height: `${w}px`, background: color })
+      )
+    );
   }
 
   // "venetian" or "roller"; automatic: covers without any slat tilt are roller blinds
@@ -751,7 +766,7 @@ class WindowBlindCard extends HTMLElement {
     const img = this._imageUrl(imageId(night && c.image_night ? c.image_night : c.image));
     if (img !== this._curImage) {
       this._curImage = img;
-      this._el.glass.style.backgroundImage = img ? `url("${img}")` : "";
+      this._el.glass.style.backgroundImage = img ? cssUrl(img) : "";
       if (img) this._measureImage(img);
     }
     // a dedicated night photo needs no artificial dimming
@@ -780,7 +795,7 @@ class WindowBlindCard extends HTMLElement {
     this._el.glass.style.setProperty("--wbc-box", `linear-gradient(${shade(rgb, 0.77)},${shade(rgb, 0.55)})`);
     this._el.glass.style.setProperty("--wbc-rail", `linear-gradient(${shade(rgb, 0.84)},${shade(rgb, 0.57)})`);
 
-    let html = "";
+    const parts = [];
     if (roller) {
       const fabric = FABRICS.includes(c.fabric) ? c.fabric : "plain";
       // shading a day & night blind slides each solid band down over the sheer band below it
@@ -792,7 +807,7 @@ class WindowBlindCard extends HTMLElement {
       // length of the blind once (a printed blind) or, as a pattern, repeats upwards
       let photoBg = "";
       if (fabricImg) {
-        const u = `url('${fabricImg.replace(/'/g, "%27")}')`;
+        const u = cssUrl(fabricImg);
         if (c.fabric_image_repeat) {
           photoBg = `${u} center bottom / 100% auto repeat-y`;
         } else {
@@ -810,20 +825,17 @@ class WindowBlindCard extends HTMLElement {
       // 100 = blackout, lower values let the window show through
       const op = Number(c.fabric_opacity);
       const opacity = Number.isFinite(op) ? Math.max(10, Math.min(100, op)) / 100 : 1;
-      html = `<div class="fabric ${fabric}" style="height:${covered}px;background:${fill};opacity:${opacity}"></div>`;
+      parts.push(div(`fabric ${fabric}`, { height: `${covered}px`, background: fill, opacity: String(opacity) }));
     } else {
-      html = ["20%", "50%", "80%"]
-        .map((l) => `<div class="cord" style="left:${l};height:${covered}px"></div>`)
-        .join("");
+      ["20%", "50%", "80%"].forEach((l) => parts.push(div("cord", { left: l, height: `${covered}px` })));
       const n = Math.ceil(covered / pitch);
       for (let i = 0; i < n; i++) {
         // each slat hangs on its upper edge; closing grows it downwards over the gap below
-        const top = i * pitch;
-        html += `<div class="slat" style="top:${top}px;height:${th}px;background:${bg};box-shadow:${shadow};opacity:${opacity}"></div>`;
+        parts.push(div("slat", { top: `${i * pitch}px`, height: `${th}px`, background: bg, boxShadow: shadow, opacity }));
       }
     }
-    if (covered > 4) html += `<div class="rail" style="top:${covered - 5}px"></div>`;
-    this._el.blind.innerHTML = html;
+    if (covered > 4) parts.push(div("rail", { top: `${covered - 5}px` }));
+    this._el.blind.replaceChildren(...parts);
 
     // handles
     const hy = PAD + BOX + Math.max(covered, 0);
@@ -1141,8 +1153,8 @@ class WindowBlindCardEditor extends HTMLElement {
 
   _renderImages(withCropper) {
     this._cropper = withCropper;
-    this._imgWrap.innerHTML = "";
-    this._fabricWrap.innerHTML = "";
+    this._imgWrap.replaceChildren();
+    this._fabricWrap.replaceChildren();
     this._forms = this._forms.filter((f) => f === this._top || f === this._rest || f === this._rest2);
     this._uploads = {};
     ALL_IMAGE_KEYS.forEach((key) => {
