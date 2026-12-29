@@ -53,12 +53,13 @@ You can also enter an image address instead, e.g. a file in `/config/www` as `/l
 
 ## Installation
 
-### HACS (custom repository)
+### HACS (recommended)
 
-1. HACS → ⋮ → **Custom repositories**
-2. Repository: `https://github.com/michaljarosik/ha-window-blind-card`, type **Dashboard**
-3. Find **Window Blind Card**, click **Download**
-4. Reload the browser (the resource is added automatically)
+[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=michaljarosik&repository=ha-window-blind-card&category=plugin)
+
+1. Open **HACS** and search for **Window Blind Card**
+2. Open it and click **Download**
+3. Reload the browser (the resource is added automatically)
 
 ### Manual
 
